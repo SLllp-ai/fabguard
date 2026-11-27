@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FabGuard | 半導體晶圓廠智慧設備監控與故障預警系統</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  <script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">FG</div>
+        <div>
+          <h1>FabGuard 智慧設備監控與故障預警系統</h1>
+          <p class="subtitle">Semiconductor Fab Equipment Health, Early Warning &amp; Maintenance Platform</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="sim-indicator" id="sim-status-pill">
+          <span class="pulse-dot" id="sim-pulse-dot"></span>
+          <span id="sim-status-text">即時監控中</span>
+        </div>
+        <button class="btn btn-secondary" id="btn-toggle-auto" title="切換自動模擬採樣">
+          暫停自動採樣
+        </button>
+        <button class="btn btn-primary" id="btn-manual-tick" title="立即擷取所有設備最新感測數據">
+          立即採樣一次
+        </button>
+        <button class="btn btn-warning" id="btn-open-inject" title="模擬設備異常情境以測試預警機制">
+          模擬異常測試
+        </button>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="nav-tabs" role="tablist">
+      <button class="nav-tab active" data-tab="monitor">
+        <span>即時監控總覽</span>
+      </button>
+      <button class="nav-tab" data-tab="alerts">
+        <span>異常預警中心</span>
+        <span class="tab-badge" id="nav-alert-badge">0</span>
+      </button>
+      <button class="nav-tab" data-tab="faults">
+        <span>故障紀錄查詢</span>
+      </button>
+      <button class="nav-tab" data-tab="maintenance">
+        <span>維修管理功能</span>
+        <span class="tab-badge badge-info" id="nav-maint-badge">0</span>
+      </button>
+      <button class="nav-tab" data-tab="analytics">
+        <span>設備數據分析</span>
+      </button>
+    </nav>
+
+    <main class="main-content">
+      <!-- TAB 1: Real-time Monitor -->
+      <section class="tab-panel active" id="tab-monitor">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <span class="kpi-label">監控設備總數</span>
+            <strong class="kpi-value" id="kpi-total">-</strong>
+            <span class="kpi-sub">曝光 / 蝕刻 / 沉積 / 檢測</span>
+          </div>
+          <div class="kpi-card kpi-normal">
+            <span class="kpi-label">正常運作</span>
+            <strong class="kpi-value" id="kpi-normal">-</strong>
+            <span class="kpi-sub">製程參數穩定</span>
+          </div>
+          <div class="kpi-card kpi-warning">
+            <span class="kpi-label">預警中</span>
+            <strong class="kpi-value" id="kpi-warning">-</strong>
+            <span class="kpi-sub">需優先巡檢確認</span>
+          </div>
+          <div class="kpi-card kpi-critical">
+            <span class="kpi-label">嚴重故障 / 維修中</span>
+            <strong class="kpi-value" id="kpi-fault-maint">-</strong>
+            <span class="kpi-sub" id="kpi-fault-maint-sub">故障 0 · 維修 0</span>
+          </div>
+          <div class="kpi-card kpi-health">
+            <span class="kpi-label">廠區平均健康度</span>
+            <strong class="kpi-value" id="kpi-avg-health">-</strong>
+            <span class="kpi-sub" id="last-sync-time">最後更新：--</span>
+          </div>
+        </div>
+
+        <!-- Active Alert Strip -->
+        <div class="alert-banner hidden" id="monitor-alert-banner">
+          <div class="alert-banner-header">
+            <div>
+              <strong>即時異常預警通知</strong>
+              <span id="alert-banner-summary">目前偵測到設備異常，請儘速排查處理。</span>
+            </div>
+            <button class="btn btn-sm btn-secondary" data-jump-tab="alerts">查看全部預警</button>
+          </div>
+          <div class="alert-banner-list" id="alert-banner-list"></div>
+        </div>
+
+        <div class="section-header">
+          <div>
+            <h2>晶圓廠核心製程設備即時狀態</h2>
+            <p class="section-desc">點擊任一設備「趨勢曲線與門檻」可檢視 Chart.js 即時感測趨勢並調整預警門檻。</p>
+          </div>
+          <div class="filter-pills" id="category-filter-pills">
+            <button class="pill active" data-category="ALL">全部設備</button>
+            <button class="pill" data-category="曝光機">曝光機</button>
+            <button class="pill" data-category="蝕刻機">蝕刻機</button>
+            <button class="pill" data-category="薄膜沉積設備">薄膜沉積設備</button>
+            <button class="pill" data-category="檢測設備">檢測設備</button>
+          </div>
+        </div>
+
+        <div class="equipment-grid" id="equipment-grid"></div>
+      </section>
+
+      <!-- TAB 2: Early Warning Center -->
+      <section class="tab-panel" id="tab-alerts">
+        <div class="section-header">
+          <div>
+            <h2>設備異常預警中心</h2>
+            <p class="section-desc">即時彙整超出門檻與 AI 趨勢風險之設備警報，支援快速確認與一鍵派工維修。</p>
+          </div>
+        </div>
+        <div class="card">
+          <div id="active-alerts-container" class="alerts-stack"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: Fault Records -->
+      <section class="tab-panel" id="tab-faults">
+        <div class="section-header">
+          <div>
+            <h2>設備故障紀錄查詢</h2>
+            <p class="section-desc">完整保存異常發生時間、設備名稱、異常類型、量測數值與處理狀態，加速工程師排查。</p>
+          </div>
+        </div>
+
+        <div class="card filter-bar">
+          <input type="text" id="fault-search" class="input" placeholder="搜尋設備編號、名稱或異常訊息..." />
+          <select id="fault-filter-eq" class="select">
+            <option value="">全部設備</option>
+          </select>
+          <select id="fault-filter-type" class="select">
+            <option value="">全部異常類型</option>
+            <option value="溫度過高">溫度過高</option>
+            <option value="震動異常">震動異常</option>
+            <option value="壓力不穩定">壓力不穩定</option>
+            <option value="AI 趨勢預警">AI 趨勢預警</option>
+          </select>
+          <select id="fault-filter-status" class="select">
+            <option value="">全部狀態</option>
+            <option value="待處理">待處理</option>
+            <option value="維修中">維修中</option>
+            <option value="已解決">已解決</option>
+          </select>
+          <button class="btn btn-secondary" id="btn-refresh-faults">查詢</button>
+        </div>
+
+        <div class="card table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>發生時間</th>
+                <th>設備</th>
+                <th>異常類型</th>
+                <th>等級</th>
+                <th>量測值 / 門檻</th>
+                <th>異常說明</th>
+                <th>處理狀況</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="faults-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 4: Maintenance Management -->
+      <section class="tab-panel" id="tab-maintenance">
+        <div class="section-header">
+          <div>
+            <h2>設備維修管理功能</h2>
+            <p class="section-desc">集中管理故障原因、維修方式、停機時間與完成狀態；結案後將自動恢復設備正常監控。</p>
+          </div>
+          <div class="header-actions">
+            <select id="maint-filter-status" class="select">
+              <option value="">全部工單狀態</option>
+              <option value="進行中">進行中</option>
+              <option value="已完成">已完成</option>
+            </select>
+            <button class="btn btn-primary" id="btn-new-maintenance">+ 新增維修工單</button>
+          </div>
+        </div>
+
+        <div class="card table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>工單編號</th>
+                <th>設備</th>
+                <th>負責工程師</th>
+                <th>故障原因</th>
+                <th>維修方式</th>
+                <th>停機時間</th>
+                <th>開始 / 完成時間</th>
+                <th>狀態</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="maintenance-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 5: Data Analytics -->
+      <section class="tab-panel" id="tab-analytics">
+        <div class="section-header">
+          <div>
+            <h2>設備數據統計與分析</h2>
+            <p class="section-desc">依據歷史故障與維修資料統計異常次數、停機時間與常見故障分布，提供維護改善依據。</p>
+          </div>
+          <button class="btn btn-secondary" id="btn-refresh-analytics">重新整理統計</button>
+        </div>
+
+        <div class="kpi-grid kpi-grid-4">
+          <div class="kpi-card">
+            <span class="kpi-label">累計故障 / 預警事件</span>
+            <strong class="kpi-value" id="ana-total-faults">-</strong>
+          </div>
+          <div class="kpi-card kpi-warning">
+            <span class="kpi-label">尚未結案異常</span>
+            <strong class="kpi-value" id="ana-open-faults">-</strong>
+          </div>
+          <div class="kpi-card kpi-critical">
+            <span class="kpi-label">累計設備停機時間</span>
+            <strong class="kpi-value" id="ana-total-downtime">-</strong>
+          </div>
+          <div class="kpi-card kpi-health">
+            <span class="kpi-label">平均修復時間 (MTTR)</span>
+            <strong class="kpi-value" id="ana-mttr">-</strong>
+          </div>
+        </div>
+
+        <div class="card insights-card">
+          <h3>智慧維護改善建議</h3>
+          <ul id="analytics-insights-list" class="insights-list"></ul>
+        </div>
+
+        <div class="charts-grid">
+          <div class="card chart-card">
+            <h3>各設備異常次數統計</h3>
+            <div class="chart-box"><canvas id="chart-faults-by-eq"></canvas></div>
+          </div>
+          <div class="card chart-card">
+            <h3>常見故障類型分布</h3>
+            <div class="chart-box"><canvas id="chart-faults-by-type"></canvas></div>
+          </div>
+          <div class="card chart-card chart-card-wide">
+            <h3>各設備累計停機時間 (分鐘)</h3>
+            <div class="chart-box"><canvas id="chart-downtime-by-eq"></canvas></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal 1: Equipment Detail, Live Chart & Thresholds -->
+  <div class="modal-backdrop hidden" id="modal-detail">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="detail-title">設備即時趨勢與門檻設定</h3>
+          <p class="modal-sub" id="detail-subtitle"></p>
+        </div>
+        <button class="btn-close" data-close-modal="modal-detail">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="detail-metrics-bar" id="detail-metrics-bar"></div>
+        <div class="chart-box chart-box-lg">
+          <canvas id="chart-eq-telemetry"></canvas>
+        </div>
+        <form id="threshold-form" class="threshold-form">
+          <h4>異常預警門檻設定</h4>
+          <div class="form-grid-3">
+            <label>溫度預警 (<span class="unit-temp">°C</span>)
+              <input type="number" step="0.1" name="temp_warn" required class="input" />
+            </label>
+            <label>溫度嚴重 (<span class="unit-temp">°C</span>)
+              <input type="number" step="0.1" name="temp_crit" required class="input" />
+            </label>
+            <label>震動預警 (<span class="unit-vib">mm/s</span>)
+              <input type="number" step="0.05" name="vib_warn" required class="input" />
+            </label>
+            <label>震動嚴重 (<span class="unit-vib">mm/s</span>)
+              <input type="number" step="0.05" name="vib_crit" required class="input" />
+            </label>
+            <label>壓力預警偏移 (±<span class="unit-press">kPa</span>)
+              <input type="number" step="0.1" name="press_warn_delta" required class="input" />
+            </label>
+            <label>壓力嚴重偏移 (±<span class="unit-press">kPa</span>)
+              <input type="number" step="0.1" name="press_crit_delta" required class="input" />
+            </label>
+          </div>
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-primary">儲存門檻設定</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 2: Inject Simulated Anomaly -->
+  <div class="modal-backdrop hidden" id="modal-inject">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>模擬設備異常測試</h3>
+        <button class="btn-close" data-close-modal="modal-inject">&times;</button>
+      </div>
+      <form id="inject-form" class="modal-body">
+        <p class="modal-desc">手動觸發特定感測器異常訊號，驗證 FabGuard 預警判斷、警報通知與故障紀錄流程。</p>
+        <div class="form-stack">
+          <label>選擇設備
+            <select name="equipment_id" id="inject-eq-select" class="select" required></select>
+          </label>
+          <label>異常類型
+            <select name="fault_type" class="select" required>
+              <option value="temp">溫度過高</option>
+              <option value="vib">震動異常</option>
+              <option value="press">壓力不穩定</option>
+            </select>
+          </label>
+          <label>異常等級
+            <select name="severity" class="select" required>
+              <option value="預警">預警 (Warning)</option>
+              <option value="嚴重">嚴重 (Critical)</option>
+            </select>
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal="modal-inject">取消</button>
+          <button type="submit" class="btn btn-warning">觸發異常訊號</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 3: Create / Edit Maintenance Log -->
+  <div class="modal-backdrop hidden" id="modal-maintenance">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="maint-modal-title">新增維修工單</h3>
+        <button class="btn-close" data-close-modal="modal-maintenance">&times;</button>
+      </div>
+      <form id="maint-form" class="modal-body">
+        <input type="hidden" name="log_id" id="maint-log-id" />
+        <input type="hidden" name="fault_id" id="maint-fault-id" />
+        <div class="form-stack">
+          <label>設備編號
+            <select name="equipment_id" id="maint-eq-select" class="select" required></select>
+          </label>
+          <label>負責工程師
+            <input type="text" name="engineer" id="maint-engineer" class="input" placeholder="例如：陳志豪" required />
+          </label>
+          <label>故障原因
+            <textarea name="fault_cause" id="maint-cause" class="input textarea" rows="2" placeholder="輸入異常排查原因..." required></textarea>
+          </label>
+          <label>維修方式
+            <textarea name="repair_action" id="maint-action" class="input textarea" rows="2" placeholder="輸入更換零件、校正或清潔方式..." required></textarea>
+          </label>
+          <div class="form-grid-2">
+            <label>停機 / 處理時間 (分鐘)
+              <input type="number" min="0" name="downtime_minutes" id="maint-downtime" class="input" value="30" required />
+            </label>
+            <label>維修狀態
+              <select name="status" id="maint-status" class="select" required>
+                <option value="進行中">進行中</option>
+                <option value="已完成">已完成 (將恢復設備正常)</option>
+              </select>
+            </label>
+          </div>
+          <label>備註說明
+            <input type="text" name="notes" id="maint-notes" class="input" placeholder="選填：後續保養或追蹤建議" />
+          </label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" data-close-modal="modal-maintenance">取消</button>
+          <button type="submit" class="btn btn-primary">儲存維修紀錄</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
